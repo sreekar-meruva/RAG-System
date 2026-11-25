@@ -1,0 +1,73 @@
+import json
+from src.retrieval import get_relevant_context
+from src.model import ask_model
+import re
+
+with open(r"test_cases\eval_set.json", encoding='utf-8') as f:
+    eval = json.load(f)
+
+with open(r"content_info.json", encoding='utf-8') as f:
+    chunks = json.load(f)
+
+HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"   # ‐ ‑ ‒ – — −
+SINGLE_QUOTES = "\u2018\u2019"                   # ' '
+DOUBLE_QUOTES = "\u201c\u201d"                   # " "
+
+def norm(text: str) -> str:
+    """Normalize text so a substring match isn't broken by formatting differences."""
+    text = re.sub(f"[{HYPHENS}]", "-", text)        # all hyphen/dash variants → -
+    text = re.sub(f"[{SINGLE_QUOTES}]", "'", text)  # curly apostrophes → '
+    text = re.sub(f"[{DOUBLE_QUOTES}]", '"', text)  # curly quotes → "
+    text = re.sub(r"\s+", " ", text)                # any run of whitespace → one space
+    return text.strip().lower()
+
+def group_found(group, chunks):
+    return any(norm(text) in norm(chunk_text) for text in group for chunk_text in chunks)
+
+def hit_k(evidence, chunks):
+    return 1.0 if any(group_found(group,chunks) for group in evidence) else 0.0
+
+def recall_k(evidence, chunks):
+    return sum(group_found(group,chunks) for group in evidence)/len(evidence) if evidence else 0.0
+
+def mrr_k(evidence, chunks):
+    for rank, chunk in enumerate(chunks, start=1):
+        if any(norm(text) in norm(chunk) for group in evidence for text in group):
+            return 1/rank
+    return 0.0
+
+def generate_metrics():
+    items = eval['items']
+    metrics = {}
+    for item in items:
+        id = item['id']
+        evidence = item['relevant_evidence']
+        if not evidence:
+            metrics[id] = {
+                'rrf_metrics': None,
+                'reranker_metrics': None
+            }
+            continue
+        retrieval_context = get_relevant_context(item['question'])
+        rrf_chunks = [chunks[indx]['text'] for indx in retrieval_context['rrf@5']]
+        final_chunk_indices = [retrieval_context['rrf@5'][indx] for indx in retrieval_context['final@3']]
+        final_chunks = [chunks[indx]['text'] for indx in final_chunk_indices]
+        rrf_metrics = {
+            'hit_score': hit_k(evidence, rrf_chunks),
+            'recall_score': recall_k(evidence, rrf_chunks),
+            'MRR_score': mrr_k(evidence, rrf_chunks)
+        }
+        final_metrics = {
+            'hit_score': hit_k(evidence, final_chunks),
+            'recall_score': recall_k(evidence, final_chunks),
+            'MRR_score': mrr_k(evidence, final_chunks)
+        }
+        metrics[id] = {
+            'rrf_metrics': rrf_metrics,
+            'reranker_metrics': final_metrics
+        }
+    with open(r"test_cases/metrics.json",'w') as f:
+        json.dump(metrics, f)
+
+if __name__ == "__main__":
+    generate_metrics()

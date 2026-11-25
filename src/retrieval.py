@@ -28,11 +28,10 @@ def reranker(query: str, texts:List[str]):
         encoder_input = [(query, text) for text in texts]
         sim_scores = encoder_model.predict(encoder_input)
         top_indices = np.argsort(sim_scores)[::-1]
-        topk = top_indices[:3]
-        top_texts = [texts[idx] for idx in topk]
+        top_k = top_indices[:3]
     except Exception as ex:
         raise RuntimeError(f"Unable to generate encoder similarity scores due to {ex}")
-    return top_texts
+    return top_k
 
 def getLexicalTokens(text: str):
     STOP_WORDS = {
@@ -81,9 +80,11 @@ def get_relevant_context(query: str):
     top_k = rrf_ranking[:5]
     top_k_texts = [texts[indx] for indx in top_k]
     
-    top_texts = reranker(query, top_k_texts)
+    final_top = reranker(query, top_k_texts)
+    top_texts = [top_k_texts[indx] for indx in final_top]
     context = "\n".join(top_texts)
-    return context
-
-# question = "What kind of memory did the original RAG paper add to the language model?"
-# print(get_relevant_context(question))
+    return {
+        'context': context,
+        'rrf@5': top_k,
+        'final@3': final_top
+    }

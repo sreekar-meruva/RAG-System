@@ -37,6 +37,7 @@ def ask_model(query: str):
    - "That description comes from Ars Technica, not Wired."
     """
     source = get_relevant_context(query)
+    source_text = source['context']
     context = [
         {
             'role': 'system',
@@ -44,7 +45,7 @@ def ask_model(query: str):
         },
         {
             'role': 'user',
-            'content': f'context: {source} \n\n question: {query}'
+            'content': f'context: {source_text} \n\n question: {query}'
         }
     ]
 

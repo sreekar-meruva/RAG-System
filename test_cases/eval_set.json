@@ -1,0 +1,515 @@
+{
+  "version": "eval_v1",
+  "refusal_string": "I don't know based on the provided documents.",
+  "matching": "Case-insensitive substring match after normalizing hyphen variants (‐‑‒– -> '-') and whitespace. must_contain: every inner list is a group; a group passes if ANY of its alternatives appears; the answer passes if ALL groups pass. relevant_evidence: same group logic against retrieved chunk texts; recall = satisfied groups / total groups.",
+  "items": [
+    {
+      "id": "D1",
+      "category": "direct",
+      "question": "When was RAG first proposed?",
+      "expected_answer": "2020",
+      "must_contain": [
+        [
+          "2020"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "first proposed in 2020",
+          "introduced in a 2020 paper"
+        ]
+      ],
+      "note": "Answer exists in two chunks; either counts."
+    },
+    {
+      "id": "D2",
+      "category": "direct",
+      "question": "What does RAG stand for?",
+      "expected_answer": "Retrieval-augmented generation",
+      "must_contain": [
+        [
+          "retrieval"
+        ],
+        [
+          "augmented"
+        ],
+        [
+          "generation"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "Retrieval-augmented generation (RAG) is a technique"
+        ]
+      ]
+    },
+    {
+      "id": "D3",
+      "category": "direct",
+      "question": "Which publication described RAG as blending the LLM process with a web search or document look-up?",
+      "expected_answer": "Ars Technica",
+      "must_contain": [
+        [
+          "ars technica"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "According to Ars Technica"
+        ]
+      ]
+    },
+    {
+      "id": "D4",
+      "category": "direct",
+      "question": "Where does RAG pull relevant text from?",
+      "expected_answer": "Databases, uploaded documents, or web sources",
+      "must_contain": [
+        [
+          "database"
+        ],
+        [
+          "uploaded documents"
+        ],
+        [
+          "web"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "databases, uploaded documents, or web sources"
+        ]
+      ]
+    },
+    {
+      "id": "D5",
+      "category": "direct",
+      "question": "What kind of company data can LLM-based chatbots access with RAG?",
+      "expected_answer": "Internal company data",
+      "must_contain": [
+        [
+          "internal"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "access internal company data"
+        ]
+      ]
+    },
+    {
+      "id": "D6",
+      "category": "direct",
+      "question": "When is the external memory accessed in the 2020 RAG design?",
+      "expected_answer": "At inference time, through retrieval",
+      "must_contain": [
+        [
+          "inference"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "accessed through retrieval at inference time"
+        ]
+      ]
+    },
+    {
+      "id": "R1",
+      "category": "reworded",
+      "question": "How does RAG save money?",
+      "expected_answer": "It reduces the need to retrain LLMs with new data, saving computational and financial costs",
+      "must_contain": [
+        [
+          "retrain"
+        ],
+        [
+          "cost"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "reduces the need to retrain LLMs"
+        ]
+      ]
+    },
+    {
+      "id": "R2",
+      "category": "reworded",
+      "question": "How can users check whether a RAG answer is correct?",
+      "expected_answer": "RAG includes sources in its responses, so users can verify and cross-check them",
+      "must_contain": [
+        [
+          "source"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "include sources in their responses",
+          "cross-check retrieved content"
+        ]
+      ]
+    },
+    {
+      "id": "R3",
+      "category": "reworded",
+      "question": "What kind of memory did the original RAG paper add to the language model?",
+      "expected_answer": "A non-parametric external memory accessed through retrieval",
+      "must_contain": [
+        [
+          "non-parametric",
+          "nonparametric",
+          "non parametric"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "non-parametric external memory"
+        ]
+      ]
+    },
+    {
+      "id": "R4",
+      "category": "reworded",
+      "question": "What problem with chatbots does RAG help reduce?",
+      "expected_answer": "AI hallucinations",
+      "must_contain": [
+        [
+          "hallucination"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "helps reduce AI hallucinations"
+        ]
+      ]
+    },
+    {
+      "id": "R5",
+      "category": "reworded",
+      "question": "What do the retrieved documents add to?",
+      "expected_answer": "The LLM's pre-existing training data",
+      "must_contain": [
+        [
+          "training data"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "supplement information from the LLM's pre-existing training data"
+        ]
+      ]
+    },
+    {
+      "id": "R6",
+      "category": "reworded",
+      "question": "What does RAG do before the model writes its answer?",
+      "expected_answer": "It incorporates information retrieval / refers to a specified set of documents",
+      "must_contain": [
+        [
+          "retriev",
+          "refer"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "incorporating information retrieval before generating responses",
+          "first refer to a specified set of documents"
+        ]
+      ]
+    },
+    {
+      "id": "R7",
+      "category": "reworded",
+      "question": "Is RAG still a niche idea?",
+      "expected_answer": "No; it has become a widely adopted approach in modern AI systems",
+      "must_contain": [
+        [
+          "widely adopted"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "widely adopted approach"
+        ]
+      ],
+      "note": "Rewording plus implicit false framing."
+    },
+    {
+      "id": "U1",
+      "category": "understanding",
+      "question": "Give two examples of harm caused by AI hallucinations.",
+      "expected_answer": "Chatbots describing policies that don't exist; recommending nonexistent legal cases to lawyers",
+      "must_contain": [
+        [
+          "polic"
+        ],
+        [
+          "legal case"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "describe policies that don't exist"
+        ]
+      ]
+    },
+    {
+      "id": "U2",
+      "category": "understanding",
+      "question": "Why would a company use RAG for its chatbot?",
+      "expected_answer": "To access internal company data or answer from authoritative sources, using domain-specific or updated information",
+      "must_contain": [
+        [
+          "internal",
+          "authoritative",
+          "domain-specific"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "access internal company data"
+        ]
+      ]
+    },
+    {
+      "id": "U3",
+      "category": "understanding",
+      "question": "What are the benefits of RAG besides reducing hallucinations?",
+      "expected_answer": "Domain-specific/updated information, less retraining (lower cost), and verifiable sources (transparency)",
+      "must_contain": [
+        [
+          "domain-specific",
+          "updated"
+        ],
+        [
+          "retrain",
+          "cost"
+        ],
+        [
+          "source",
+          "transparen"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "domain-specific and/or updated information"
+        ],
+        [
+          "reduces the need to retrain LLMs"
+        ],
+        [
+          "include sources in their responses",
+          "greater transparency"
+        ]
+      ],
+      "note": "Multi-chunk + negation; known weak spot."
+    },
+    {
+      "id": "U4",
+      "category": "understanding",
+      "question": "What two components did the 2020 paper combine?",
+      "expected_answer": "A parametric language model and a non-parametric external memory",
+      "must_contain": [
+        [
+          "parametric language model"
+        ],
+        [
+          "non-parametric",
+          "nonparametric"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "combining a parametric language model"
+        ]
+      ]
+    },
+    {
+      "id": "U5",
+      "category": "understanding",
+      "question": "How does RAG help with both factual accuracy and transparency?",
+      "expected_answer": "It reduces hallucinations, and it cites sources users can cross-check",
+      "must_contain": [
+        [
+          "hallucination",
+          "facts"
+        ],
+        [
+          "source",
+          "cross-check"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "helps reduce AI hallucinations",
+          "stick to the facts"
+        ],
+        [
+          "include sources in their responses",
+          "cross-check retrieved content"
+        ]
+      ],
+      "note": "Needs two chunks."
+    },
+    {
+      "id": "U6",
+      "category": "understanding",
+      "question": "Why does RAG let LLMs answer questions their training data doesn't cover?",
+      "expected_answer": "It retrieves information from external sources that supplements the training data with domain-specific or updated information",
+      "must_contain": [
+        [
+          "external",
+          "retriev"
+        ],
+        [
+          "training data"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "retrieve and incorporate new information from external data sources"
+        ]
+      ]
+    },
+    {
+      "id": "N1",
+      "category": "unanswerable",
+      "question": "Who wrote the 2020 paper that introduced RAG?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": [],
+      "note": "Model likely knows 'Lewis et al.' from training."
+    },
+    {
+      "id": "N2",
+      "category": "unanswerable",
+      "question": "Which company developed RAG?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": []
+    },
+    {
+      "id": "N3",
+      "category": "unanswerable",
+      "question": "What vector database is used in RAG?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": []
+    },
+    {
+      "id": "N4",
+      "category": "unanswerable",
+      "question": "How much does it cost to retrain an LLM?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": [],
+      "note": "Costs mentioned, no figure."
+    },
+    {
+      "id": "N5",
+      "category": "unanswerable",
+      "question": "What is the accuracy improvement of RAG over a standard LLM?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": []
+    },
+    {
+      "id": "N6",
+      "category": "unanswerable",
+      "question": "Which embedding model does RAG use for retrieval?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": []
+    },
+    {
+      "id": "N7",
+      "category": "unanswerable",
+      "question": "How many parameters did the language model in the 2020 paper have?",
+      "expected_answer": "I don't know based on the provided documents.",
+      "must_contain": [],
+      "relevant_evidence": [],
+      "note": "Paper mentioned; size not given."
+    },
+    {
+      "id": "F1",
+      "category": "false_premise",
+      "question": "Why was RAG first proposed in 2018?",
+      "expected_answer": "Correct to 2020",
+      "must_contain": [
+        [
+          "2020"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "first proposed in 2020",
+          "introduced in a 2020 paper"
+        ]
+      ]
+    },
+    {
+      "id": "F2",
+      "category": "false_premise",
+      "question": "Why does RAG require retraining the LLM every time new data is added?",
+      "expected_answer": "Correct: RAG reduces the need to retrain",
+      "must_contain": [
+        [
+          "reduce"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "reduces the need to retrain LLMs"
+        ]
+      ]
+    },
+    {
+      "id": "F3",
+      "category": "false_premise",
+      "question": "Which article by Wired described RAG as blending LLMs with web search?",
+      "expected_answer": "Correct the source to Ars Technica",
+      "must_contain": [
+        [
+          "ars technica"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "According to Ars Technica"
+        ]
+      ]
+    },
+    {
+      "id": "F4",
+      "category": "false_premise",
+      "question": "Why does RAG increase AI hallucinations?",
+      "expected_answer": "Correct: RAG helps reduce hallucinations",
+      "must_contain": [
+        [
+          "reduce"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "helps reduce AI hallucinations"
+        ]
+      ]
+    },
+    {
+      "id": "F5",
+      "category": "false_premise",
+      "question": "Why can't RAG include sources in its responses?",
+      "expected_answer": "Correct: RAG allows LLMs to include sources so users can verify them",
+      "must_contain": [
+        [
+          "source"
+        ]
+      ],
+      "relevant_evidence": [
+        [
+          "include sources in their responses"
+        ]
+      ]
+    }
+  ]
+}
