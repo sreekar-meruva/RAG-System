@@ -13,6 +13,8 @@ HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"   # ‐ ‑ ‒ – — −
 SINGLE_QUOTES = "\u2018\u2019"                   # ' '
 DOUBLE_QUOTES = "\u201c\u201d"                   # " "
 
+REFUSAL = "I don't know based on the provided documents."
+
 def norm(text: str) -> str:
     """Normalize text so a substring match isn't broken by formatting differences."""
     text = re.sub(f"[{HYPHENS}]", "-", text)        # all hyphen/dash variants → -
@@ -20,6 +22,9 @@ def norm(text: str) -> str:
     text = re.sub(f"[{DOUBLE_QUOTES}]", '"', text)  # curly quotes → "
     text = re.sub(r"\s+", " ", text)                # any run of whitespace → one space
     return text.strip().lower()
+
+def is_refusal(answer: str):
+    return norm(answer) == norm(REFUSAL)
 
 def group_found(group, chunks):
     return any(norm(text) in norm(chunk_text) for text in group for chunk_text in chunks)
@@ -35,6 +40,9 @@ def mrr_k(evidence, chunks):
         if any(norm(text) in norm(chunk) for group in evidence for text in group):
             return 1/rank
     return 0.0
+
+def keyword_match(must_contain, answer):
+    return all(group_found(group,[answer]) for group in must_contain)
 
 def generate_metrics():
     items = eval['items']
