@@ -17,7 +17,7 @@ client = OpenAI(
 with open(r"document.txt", encoding='utf-8', mode='r') as f:
     content = f.read()
 
-def ask_model(query: str):
+def ask_model(query: str, source: str):
     system_prompt = """
     You answer questions using the context provided.
     Rules:
@@ -36,8 +36,6 @@ def ask_model(query: str):
    - "RAG was first proposed in 2020, not 2018."
    - "That description comes from Ars Technica, not Wired."
     """
-    source = get_relevant_context(query)
-    source_text = source['context']
     context = [
         {
             'role': 'system',
@@ -45,7 +43,7 @@ def ask_model(query: str):
         },
         {
             'role': 'user',
-            'content': f'context: {source_text} \n\n question: {query}'
+            'content': f'context: {source} \n\n question: {query}'
         }
     ]
 
@@ -96,14 +94,17 @@ def retry_model(query: str):
     except Exception as ex:
         raise RuntimeError(f"Unable to process the request due to {ex}")
     
-    query = resp.choices[0].message.content
-    response = ask_model(query)
-    return(response)
+    new_query = resp.choices[0].message.content
+    return(new_query)
 
 def get_model_response(query: str):
-    messages = ask_model(query)
+    source = get_relevant_context(query)
+    messages = ask_model(query, source['context'])
     answer = messages[-1]['content']
     if answer == "I don't know based on the provided documents.":
-        messages = retry_model(query)
+        new_query = retry_model(query)
+        source = get_relevant_context(new_query)
+        messages = ask_model(query, source['context'])
         answer = messages[-1]['content']
-    return(answer)
+    source['answer'] = answer
+    return source

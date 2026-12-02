@@ -44,7 +44,7 @@ def mrr_k(evidence, chunks):
 def keyword_match(must_contain, answer):
     return all(group_found(group,[answer]) for group in must_contain)
 
-def score_generation(item, answer, hit_score):
+def score_generation(item, answer, hit_score=None):
     refusal = is_refusal(answer)
     if item['category'] == "unanswerable":
         return{
@@ -66,11 +66,11 @@ def generate_metrics():
     for item in items:
         id = item['id']
         evidence = item['relevant_evidence']
-        answer = get_model_response(item['question'])
+        response = get_model_response(item['question'])
+        answer = response['answer']
         if evidence:
-            retrieval_context = get_relevant_context(item['question'])
-            rrf_chunks = [chunks[indx]['text'] for indx in retrieval_context['rrf@5']]
-            final_chunk_indices = [retrieval_context['rrf@5'][indx] for indx in retrieval_context['final@3']]
+            rrf_chunks = [chunks[indx]['text'] for indx in response['rrf@5']]
+            final_chunk_indices = [int(response['rrf@5'][indx]) for indx in response['final@3']]
             final_chunks = [chunks[indx]['text'] for indx in final_chunk_indices]
             rrf_metrics = {
                 'hit_score': hit_k(evidence, rrf_chunks),
@@ -86,6 +86,7 @@ def generate_metrics():
                 'rrf_metrics': rrf_metrics,
                 'reranker_metrics': final_metrics
             }
+            metrics[id]['final@3'] = final_chunk_indices
         else:
             metrics[id] = {
                     'rrf_metrics': None,
@@ -93,8 +94,9 @@ def generate_metrics():
                 }
         
         metrics[id]['generation'] = score_generation(item, answer,final_metrics['hit_score'])
+        metrics[id]['answer'] = answer
             
-    with open(r"test_cases/metrics.json",'w') as f:
+    with open(r"test_cases/metrics.json",'w', encoding='utf-8') as f:
         json.dump(metrics, f)
 
 if __name__ == "__main__":
