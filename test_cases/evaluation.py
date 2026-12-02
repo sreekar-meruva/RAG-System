@@ -1,6 +1,6 @@
 import json
 from src.retrieval import get_relevant_context
-from src.model import ask_model
+from src.model import get_model_response
 import re
 
 with open(r"test_cases\eval_set.json", encoding='utf-8') as f:
@@ -44,36 +44,56 @@ def mrr_k(evidence, chunks):
 def keyword_match(must_contain, answer):
     return all(group_found(group,[answer]) for group in must_contain)
 
+def score_generation(item, answer, hit_score):
+    refusal = is_refusal(answer)
+    if item['category'] == "unanswerable":
+        return{
+            'refused': refusal,
+            'correct': refusal
+        }
+    contains_keywords = keyword_match(item['must_contain'],answer)
+    correct = (not refusal) and contains_keywords
+    return {
+        'refused': refusal,
+        'correct': correct,
+        'keywords_matched': contains_keywords,
+        'correct_without_evidence': (correct and hit_score==0.0)
+    }
+
 def generate_metrics():
     items = eval['items']
     metrics = {}
     for item in items:
         id = item['id']
         evidence = item['relevant_evidence']
-        if not evidence:
-            metrics[id] = {
-                'rrf_metrics': None,
-                'reranker_metrics': None
+        answer = get_model_response(item['question'])
+        if evidence:
+            retrieval_context = get_relevant_context(item['question'])
+            rrf_chunks = [chunks[indx]['text'] for indx in retrieval_context['rrf@5']]
+            final_chunk_indices = [retrieval_context['rrf@5'][indx] for indx in retrieval_context['final@3']]
+            final_chunks = [chunks[indx]['text'] for indx in final_chunk_indices]
+            rrf_metrics = {
+                'hit_score': hit_k(evidence, rrf_chunks),
+                'recall_score': recall_k(evidence, rrf_chunks),
+                'MRR_score': mrr_k(evidence, rrf_chunks)
             }
-            continue
-        retrieval_context = get_relevant_context(item['question'])
-        rrf_chunks = [chunks[indx]['text'] for indx in retrieval_context['rrf@5']]
-        final_chunk_indices = [retrieval_context['rrf@5'][indx] for indx in retrieval_context['final@3']]
-        final_chunks = [chunks[indx]['text'] for indx in final_chunk_indices]
-        rrf_metrics = {
-            'hit_score': hit_k(evidence, rrf_chunks),
-            'recall_score': recall_k(evidence, rrf_chunks),
-            'MRR_score': mrr_k(evidence, rrf_chunks)
-        }
-        final_metrics = {
-            'hit_score': hit_k(evidence, final_chunks),
-            'recall_score': recall_k(evidence, final_chunks),
-            'MRR_score': mrr_k(evidence, final_chunks)
-        }
-        metrics[id] = {
-            'rrf_metrics': rrf_metrics,
-            'reranker_metrics': final_metrics
-        }
+            final_metrics = {
+                'hit_score': hit_k(evidence, final_chunks),
+                'recall_score': recall_k(evidence, final_chunks),
+                'MRR_score': mrr_k(evidence, final_chunks)
+            }
+            metrics[id] = {
+                'rrf_metrics': rrf_metrics,
+                'reranker_metrics': final_metrics
+            }
+        else:
+            metrics[id] = {
+                    'rrf_metrics': None,
+                    'reranker_metrics': None
+                }
+        
+        metrics[id]['generation'] = score_generation(item, answer,final_metrics['hit_score'])
+            
     with open(r"test_cases/metrics.json",'w') as f:
         json.dump(metrics, f)
 
