@@ -8,6 +8,7 @@ outdir = Path("updated_datasets")
 outdir.mkdir(exist_ok=True)
 
 def add_ancestors(dataset: List[Dict[str,str]], datadict: Dict[str,str]):
+    titles = []
     for data in dataset:
         id_numbers = data['PassageID'].split(".")
         data['title'] = []
@@ -16,6 +17,10 @@ def add_ancestors(dataset: List[Dict[str,str]], datadict: Dict[str,str]):
             if datadict.get(passage_id):
                 title = datadict[passage_id].split("\n",1)[0].strip()
                 data['title'].append(title)
+                titles.append(passage_id)
+    dataset.append({
+        'TitleID': titles
+    })
     return(dataset)
 
 def clean_text(dataset: List[Dict[str,str]]):
@@ -29,7 +34,7 @@ def adapt_data(path: str):
         with open(path,'r',encoding='utf-8') as f:
             dataset=json.load(f)
         clean_text(dataset)  
-        datadict = {data['PassageID']: data['Passage'] for data in dataset}
+        datadict = {data['PassageID'].strip('.'): data['Passage'] for data in dataset}
         updated_dataset = add_ancestors(dataset, datadict)
     except Exception as ex:
             return(f"[ERROR] Unable to adapt {file_name} due to {ex}")
