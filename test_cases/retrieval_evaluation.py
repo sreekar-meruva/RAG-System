@@ -49,7 +49,7 @@ def retrieval_evaluation(testset: json):
 
 evaluation_set = retrieval_evaluation(testset)
 
-with open("retrieval_evaluation_metrics.json",'r',encoding="utf-8") as file:
+with open("retrieval_evaluation_metrics.json",'w',encoding="utf-8") as file:
     json.dump(evaluation_set, file, indent=2)
 
     
