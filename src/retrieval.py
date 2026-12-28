@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-from typing import List
+from typing import List,Dict
 import re
 import json
 import numpy as np
@@ -59,12 +59,12 @@ class Retrieve:
         context = "\n\n".join(blocks)
         return {
             'context': context,
-            'rrf@5': top_k_ids,
-            'final@3': final_top_ids
+            'rrf@k': top_k_ids,
+            'final@k': final_top_ids
         }
 
-    def get_context(self, queries:List[str], rrf_k:int=5, final_k:int=3):
-        return [self.get_relevant_context(query, rrf_k, final_k) for query in queries]
+    def get_context(self, queries:List[Dict[str,str]], rrf_k:int=5, final_k:int=3):
+        return {query["QuestionID"]: self.get_relevant_context(query["Question"], rrf_k, final_k) for query in queries}
 
 
 def get_embeddings(text: str):
