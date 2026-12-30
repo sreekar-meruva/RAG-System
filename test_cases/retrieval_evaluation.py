@@ -1,5 +1,7 @@
 import json
+from typing import List,Dict
 from src.retrieval import Retrieve
+from pathlib import Path
 
 with open(r"test_cases\ObliQA_test.json",'r',encoding='UTF-8') as file:
     testset = json.load(file)
@@ -8,6 +10,7 @@ def hit_metric(retrieval_ids, actual_ids):
     return 1 if any(id in actual_ids for id in retrieval_ids) else 0
 
 def recall_metric(retrieval_ids, actual_ids):
+    actual_ids = set(actual_ids)
     if not actual_ids:
         return 0.0
     return (sum([1.0 for id in retrieval_ids if id in actual_ids])/len(actual_ids))
@@ -18,38 +21,50 @@ def reciprocal_rank_metric(retrieval_ids, actual_ids):
             return 1/(ind+1)
     return 0.0
 
-def retrieval_evaluation(testset: json):
-    retriever = Retrieve()
-    queries = [{"QuestionID": test["QuestionID"],"Question": test["Question"]} for test in testset]
-    retrieval_info = retriever.get_context(queries)
-
-    complete_retrieval_data = []
+def check_coverage(testset,retriever):
+    keyset = set(retriever.metaText.keys())
+    missing = []
     for test in testset:
-        info = {
-            "QuestionID": test["QuestionID"],
-            "Question": test["Question"],
-            "rrf@k": retrieval_info[test["QuestionID"]]["rrf@k"],
-            "final@k": retrieval_info[test["QuestionID"]]["final@k"],
-            "passageIDs": [f"{passage['DocumentID']}:{passage['PassageID'].strip('.')}" for passage in test['Passages']],
-        }
-        complete_retrieval_data.append(info)
+        for passage in test["Passages"]:
+            id = f"{passage['DocumentID']}:{passage['PassageID']}"
+            if id not in keyset:
+                missing.append(id)
+    total = sum(len(test["Passages"]) for test in testset)
+    print(f"Coverage: {((total-len(missing))/total)*100}% of actual passages are present in retrieval set")
+    print(f"Missing: {len(missing)} Example: {missing[:10]}")
+    if len(missing)>0.05*total:
+        print(len([id for id in missing if id.startswith("1:")]))
+        raise RuntimeError(f"Coverage is too low {len(missing)}, check for any id formatting issues.")
 
-    evaluation_info = []
-    for qinfo in complete_retrieval_data:
-        qeval = {"QuestionID": qinfo['QuestionID']}
-        qeval["hit@rrf"] = hit_metric(qinfo["rrf@k"],qinfo["passageIDs"])
-        qeval["hit@final"] = hit_metric(qinfo["final@k"],qinfo["passageIDs"])
-        qeval["recall@rrf"] = recall_metric(qinfo["rrf@k"],qinfo["passageIDs"])
-        qeval["recall@final"] = recall_metric(qinfo["final@k"],qinfo["passageIDs"])
-        qeval["reciprocal_rank@rrf"] = reciprocal_rank_metric(qinfo["rrf@k"],qinfo["passageIDs"])
-        qeval["reciprocal_rank@final"] = reciprocal_rank_metric(qinfo["final@k"],qinfo["passageIDs"])
-        evaluation_info.append(qeval)
-
-    return evaluation_info
+def retrieval_evaluation(testset: List[Dict[str,str]]):
+    done = set()
+    if Path(r"evaluation_scores.jsonl").exists():
+        with open(r"evaluation_scores.jsonl",mode = 'r', encoding="utf-8") as file:
+            done = {json.loads(line)["QuestionID"] for line in file if line.strip()}
+    retriever = Retrieve()
+    check_coverage(testset, retriever)
+    with open("evaluation_scores.jsonl",'a',encoding='utf-8') as file:
+        for test in testset:
+            if test["QuestionID"] in done:
+                continue
+            actual_ids = [f"{passage['DocumentID']}:{passage['PassageID'].rstrip('.')}" for passage in test["Passages"]]
+            response = retriever.get_relevant_context(test["Question"])
+            evaluation = {
+                "QuestionID": test["QuestionID"],
+                "Question": test["Question"],
+                "rrf@k": response["rrf@k"],
+                "final@k": response["final@k"],
+                "PassageID": actual_ids,
+                "rrf_scores": {"hit_score": hit_metric(response["rrf@k"], actual_ids),
+                            "recall_score": recall_metric(response["rrf@k"], actual_ids),
+                            "reciprocal_rank": reciprocal_rank_metric(response["rrf@k"], actual_ids)},
+                "final_scores": {"hit_score": hit_metric(response["final@k"], actual_ids),
+                                 "recall_score": recall_metric(response["final@k"], actual_ids),
+                                 "reciprocal_rank": reciprocal_rank_metric(response["final@k"], actual_ids)}
+            }
+            file.write(json.dumps(evaluation, ensure_ascii=False)+"\n")
+            file.flush()
+        
 
 evaluation_set = retrieval_evaluation(testset)
-
-with open("retrieval_evaluation_metrics.json",'w',encoding="utf-8") as file:
-    json.dump(evaluation_set, file, indent=2)
-
     

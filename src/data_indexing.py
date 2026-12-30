@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import List, Dict
 import json
@@ -7,11 +8,15 @@ datadir = Path("updated_datasets")
 if not datadir.exists():
     raise RuntimeError("Error 404: data directory not found!")
 
+def is_heading_only(text: str) -> bool:
+    return ("\n" not in text
+            and not text.rstrip().endswith((".", ":", ";"))
+            and len(text.split()) <= 15)
+
 def index(dataset: List[Dict[str,str]]):
     index_data = []
-    titles = dataset[-1]['TitleID']
     for data in dataset:
-        if 'DocumentID' in data.keys() and data['PassageID'] not in titles:
+        if 'DocumentID' in data.keys() and not is_heading_only(data["Passage"]):
             content = {
                 'ChunkID': f"{data['DocumentID']}:{data['PassageID']}",
                 'DocumentID': f"{data['DocumentID']}",
