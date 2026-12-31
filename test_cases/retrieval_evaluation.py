@@ -45,7 +45,7 @@ def retrieval_evaluation(testset: List[Dict[str,str]]):
     check_coverage(testset, retriever)
     rrf_reciprocal_rank = []
     final_reciprocal_rank = []
-    with open("evaluation_scores.jsonl",'a',encoding='utf-8') as file:
+    with open(r"test_cases/evaluation_scores.jsonl",'a',encoding='utf-8') as file:
         for test in testset:
             if test["QuestionID"] in done:
                 continue
