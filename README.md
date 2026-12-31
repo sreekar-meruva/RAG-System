@@ -1,10 +1,47 @@
-# RAG System — Hybrid Retrieval with Grounded Answering
+# RAG System — Hybrid Retrieval over Financial Regulations
 
-A small, fully inspectable Retrieval-Augmented Generation (RAG) pipeline built from first principles: no vector database or framework, so every stage (chunking, embedding, lexical search, rank fusion, reranking, generation) is visible and testable.
+A Retrieval-Augmented Generation (RAG) pipeline built from first principles, with no vector database and no framework. Every stage (ingestion, indexing, lexical search, dense search, rank fusion, reranking) is plain Python, so every number can be inspected.
 
-The system answers questions **only from a source document**, refuses when the answer isn't there, and corrects questions built on false premises.
+**v2** moves the system from a single hand-written document to a public benchmark: the **ObliQA** dataset, a collection of financial-regulation rulebooks from Abu Dhabi Global Market (ADGM), with 2,786 test questions whose correct passages are labeled. That makes the retrieval results measurable and comparable.
 
-**Baseline v1 result:** 18 / 20 evaluation questions pass, 2 partial, **0 hallucinated facts, 0 failed refusals**.
+> **Status:** v2 freezes the **retrieval** baseline. Answer generation (`src/model.py`) has not yet been ported to the ObliQA corpus. See [Roadmap](#roadmap).
+
+---
+
+## Results — baseline v2 (retrieval)
+
+Evaluated on all **2,786** ObliQA test questions. Each metric is computed per question and averaged.
+
+| Stage | Hit | Recall | MRR |
+|---|---|---|---|
+| RRF top 5 (BM25 + embeddings) | **0.775** | **0.694** | **0.637** |
+| Reranker top 3 (cross-encoder) | 0.730 | 0.652 | 0.645 |
+
+- **Hit@k:** at least one correct passage in the top k.
+- **Recall@k:** fraction of a question's correct passages found in the top k.
+- **MRR:** mean of 1 / rank of the first correct passage (0 if none in the top k).
+
+### What the numbers show
+
+1. **The first correct passage is usually at rank 1.** 55% of questions (1,521) have a correct passage at rank 1. 22.5% (628) have none in the top 5.
+2. **The reranker barely helps.** It improves MRR by +0.008, but 124 questions that were hits in the RRF top 5 become misses after it cuts to 3. The model (`ms-marco-MiniLM`) was trained on web search queries, not regulatory text.
+3. **Multi-passage questions are much harder.**
+
+   | Correct passages per question | Questions | Recall@5 |
+   |---|---|---|
+   | 1 | 2,126 | 0.779 |
+   | 2 | 506 | 0.460 |
+   | 3 | 105 | 0.305 |
+   | 4+ | 49 | 0.217 |
+
+   Five results leave too little room when 3–4 passages are needed.
+4. **Most misses are near misses.** In 440 of the 628 misses, the retriever returned passages from the *right rulebook* but the wrong rule: neighbouring rules and near-duplicates (e.g. the same premium formula stated for Captive Insurers and for Captive Cells).
+
+### Comparison with published results
+
+The ObliQA paper ([RIRAG, Gokhan et al.](https://arxiv.org/abs/2409.05677)) reports **Recall@10 / MAP@10** on the same test set: BM25 76.1 / 62.4, and the best retriever reported (BGE-EN-ICL, 5-shot) 79.3 / 64.4.
+
+These figures are not yet directly comparable to the table above, which uses k = 5 and k = 3. A run at k = 10 is next on the roadmap. The paper does not specify its MAP@10 implementation, so any comparison will be approximate.
 
 ---
 
@@ -12,90 +49,62 @@ The system answers questions **only from a source document**, refuses when the a
 
 ```mermaid
 flowchart LR
-    subgraph Indexing ["Indexing (offline, run once)"]
-        D[document.txt] --> R[text_reformat.py<br/>strip citation markers]
-        R --> S[Split paragraphs → sentences]
-        S --> C[Semantic chunking<br/>merge adjacent sentences<br/>if cosine ≥ 0.50]
-        C --> E[Embed chunks<br/>SentenceTransformer]
-        E --> J[(content_info.json<br/>text · embedding · chunk_id · paragraph)]
+    subgraph Ingest ["Ingestion (offline)"]
+        O[(original_datasets/*.json<br/>ObliQA rulebooks)] --> A[src.data_adapter<br/>clean text · attach ancestor titles]
+        A --> U[(updated_datasets/*.json)]
+        U --> I[src.data_indexing<br/>drop heading-only passages<br/>build ChunkID + Embed_text]
+        I --> R[(index_records.jsonl)]
+        R --> G[src.generator<br/>embed Embed_text]
+        G --> N[(embeddings.npz<br/>vectors · ids · model name)]
     end
 
-    subgraph Query ["Query time"]
-        Q[User question] --> B[BM25<br/>lexical ranking]
-        Q --> V[Embedding<br/>cosine ranking]
-        J --> B
-        J --> V
+    subgraph Query ["Query time — src.retrieval.Retrieve"]
+        Q[Question] --> B[BM25<br/>over Embed_text]
+        Q --> V[Embedding<br/>dot product]
+        R --> B
+        N --> V
         B --> F[Reciprocal Rank Fusion<br/>k = 60]
         V --> F
-        F --> T5[Top 5 candidates]
+        F --> T5[Top 5]
         T5 --> X[Cross-encoder reranker]
-        X --> T3[Top 3 chunks = context]
-        T3 --> L[LLM<br/>grounded system prompt]
-        L --> A{Answer}
-        A -- "I don't know…" --> RT[Optional retry:<br/>rewrite query → retrieve again]
-        RT --> L
+        X --> T3[Top 3 → labeled context blocks]
     end
 ```
 
-### Why each stage exists
+### Passage records
 
-| Stage | Purpose | Failure it fixes |
-|---|---|---|
-| Semantic chunking | Keeps related sentences together | Ideas cut across fixed-size boundaries |
-| Embedding search | Matches meaning, not words | Reworded questions ("How does RAG save money?") |
-| BM25 | Matches exact terms | Names, numbers, acronyms ("2020", "Ars Technica", "paper") that embeddings underweight |
-| RRF fusion | Combines both rankings without comparing raw scores | One retriever missing a chunk the other finds |
-| Cross-encoder reranker | Reads question + chunk together to judge relevance | Topically similar but non-answering chunks ranked first |
-| Grounded prompt | Constrains the LLM to the context | Padding answers with outside knowledge, answering the wrong question |
+Each indexed passage is one rule from a rulebook:
+
+```json
+{
+  "ChunkID": "2:2.3.9.(2)",
+  "DocumentID": "2",
+  "PassageID": "2.3.9.(2)",
+  "Titles": ["GENERAL PRUDENTIAL RULES",
+             "Prudential Requirements – reporting obligations",
+             "General provisions relating to the completion of forms"],
+  "Text": "Returns must be presented in English.",
+  "Embed_text": "GENERAL PRUDENTIAL RULES > Prudential Requirements – reporting obligations > General provisions relating to the completion of forms\n\nReturns must be presented in English."
+}
+```
+
+- **`ChunkID` = `DocumentID:PassageID`.** PassageIDs repeat across rulebooks (`1.1` exists in most of them), so the document prefix keeps IDs unique and lets evaluation match ObliQA's labels exactly.
+- **`Embed_text`** puts the passage's heading path in front of its text. A rule like "Returns must be presented in English." is unretrievable on its own. The headings supply *which* returns and *which* rulebook. BM25, the embedding model and the reranker all score `Embed_text`.
+- **`Text`** is what the LLM sees and what gets cited.
 
 ---
 
-## Request workflow
+## Design decisions
 
-```mermaid
-sequenceDiagram
-    participant U as User / test script
-    participant M as src/model.py
-    participant Ret as src/retrieval.py
-    participant LLM as LLM API (Groq, OpenAI-compatible)
-
-    U->>M: get_model_response(question)
-    M->>Ret: get_relevant_context(question)
-    Ret->>Ret: BM25 ranking + embedding ranking
-    Ret->>Ret: RRF → top 5 → cross-encoder → top 3
-    Ret-->>M: context (3 chunks)
-    M->>LLM: system prompt + context + question
-    LLM-->>M: answer
-    alt answer == "I don't know based on the provided documents."
-        M->>LLM: rewrite question as search query (temp 0)
-        M->>Ret: retrieve with rewritten query
-        M->>LLM: answer again
-    end
-    M-->>U: final answer
-```
-
----
-
-## Project structure
-
-```
-RAG-System/
-├── document.txt              # Source knowledge (one paragraph per line)
-├── text_reformat.py          # Strips [n] citation markers from document.txt
-├── content_info.json         # Index: chunk text, embedding, chunk_id, paragraph
-├── src/
-│   ├── generator.py          # Builds the index (chunk + embed → content_info.json)
-│   ├── retrieval.py          # BM25, embeddings, RRF, reranker → context
-│   └── model.py              # Grounded prompt, LLM call, retry logic
-├── test_cases/
-│   ├── direct_questions.py
-│   ├── reworded_questions.py
-│   ├── understanding_questions.py
-│   ├── unanswerable_questions.py
-│   ├── false_premise_questions.py
-│   └── test_answers/         # Saved model answers per category
-└── answers.json              # Earlier combined results
-```
+| Decision | Why |
+|---|---|
+| **One passage = one chunk, no re-chunking** | ObliQA passages are already single rules, numbered by the regulator. Re-chunking would blur those boundaries and break the one-to-one match with the benchmark's labels. |
+| **Heading path as a contextual header** | Short rules lack their subject. The IDs encode the hierarchy (`2.3.9.(2)` → `2.3.9` → `2.3` → `2`), so each passage gets its headings at no extra cost. |
+| **Heading-only passages are not indexed** | Lines like `Minimum capital` carry no content and would match many queries. A passage is heading-only if it is one line, does not end in `.` `:` `;`, and has at most 15 words. Passages that are a heading *and* a rule (e.g. `8.1`) are kept. |
+| **Text cleaning** | Removes invisible left-to-right marks (U+200E) inside rule references, which otherwise break BM25 matching of "Rule 2.2.2". Collapses tabs and spaces, and keeps line breaks, which separate `(a)`, `(b)` items. |
+| **Dotted rule numbers are single BM25 tokens** | `2.3.9` stays one token instead of `2`, `3`, `9`, which would match nearly every passage. |
+| **Vectors + IDs in one `.npz`, with the model name** | Row *i* belongs to `ids[i]`, and both are written together so they cannot drift apart. The retriever refuses to load an index built with a different embedding model. |
+| **No vector database** | About 10k passages fit in memory, and a matrix multiply scores all of them in milliseconds. |
 
 ---
 
@@ -108,20 +117,18 @@ git clone https://github.com/sreekar-meruva/RAG-System.git
 cd RAG-System
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install sentence-transformers rank-bm25 scikit-learn numpy openai python-dotenv
+pip install -r requirements.txt
+cp .env.example .env                 # then fill in values
 ```
 
-Create a `.env` file in the repo root (it is git-ignored):
+The embedding and reranker models run locally on CPU and download on first use (about 100 MB each).
 
-```env
-EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
-ENCODER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
-MODEL_URL=https://api.groq.com/openai/v1
-MODEL_KEY=your_groq_api_key
-MODEL=openai/gpt-oss-20b
-```
+### Data
 
-The embedding and reranker models run locally on CPU and download on first use. Only the LLM call goes over the network. A free Groq API key is enough; Ollama (`http://localhost:11434/v1`) also works as a fully local alternative.
+ObliQA is published by RegNLP under the Apache-2.0 license: [github.com/RegNLP/ObliQADataset](https://github.com/RegNLP/ObliQADataset).
+
+- Rulebooks (one JSON file per document) → `original_datasets/`
+- Test questions → `test_cases/ObliQA_test.json`
 
 ---
 
@@ -130,115 +137,76 @@ The embedding and reranker models run locally on CPU and download on first use. 
 All commands run from the **repo root**.
 
 ```bash
-# 1. Clean the source document (once, after editing document.txt)
-python text_reformat.py
-
-# 2. Build the index
-python -m src.generator
-
-# 3. Run an evaluation category
-python -m test_cases.direct_questions
-python -m test_cases.reworded_questions
-python -m test_cases.understanding_questions
-python -m test_cases.unanswerable_questions
-python -m test_cases.false_premise_questions
+python -m src.data_adapter                 # 1. clean + attach titles → updated_datasets/
+python -m src.data_indexing                # 2. build index_records.jsonl
+python -m src.generator                    # 3. embed → embeddings.npz
+python -m test_cases.retrieval_evaluation  # 4. evaluate → evaluation_scores.jsonl
 ```
 
-Answers are written to `test_cases/test_answers/<category>_answers.json`.
+Step 4 writes one line per question and skips questions already in `evaluation_scores.jsonl`, so an interrupted run resumes where it stopped. Delete the file to start fresh after changing the retriever.
 
-Ask a single question:
+Retrieve for a single question:
 
 ```python
-from src.model import get_model_response
-print(get_model_response("What does RAG stand for?"))
+from src.retrieval import Retrieve
+r = Retrieve()
+out = r.get_relevant_context("In what language must returns be presented?")
+print(out["final@k"])
+print(out["context"])
 ```
 
 ---
 
-## Evaluation
+## Limitations
 
-20 hand-written questions in five categories, each targeting a different failure mode:
-
-| Category | Count | What it tests |
-|---|---|---|
-| Direct | 4 | Plain lookups |
-| Reworded | 4 | Retrieval when wording differs from the text |
-| Understanding | 4 | Combining information, sometimes across chunks |
-| Unanswerable | 5 | Refusing instead of using training knowledge |
-| False premise | 3 | Correcting a wrong assumption instead of going along with it |
-
-### Baseline v1 results
-
-| Category | Result |
-|---|---|
-| Direct | 4 / 4 |
-| Reworded | 4 / 4 |
-| Understanding | 2 / 4 full, 2 partial |
-| Unanswerable | 5 / 5 refused |
-| False premise | 3 / 3 corrected |
-
-**Known partials**
-
-- *"What are the benefits of RAG besides reducing hallucinations?"* — misses the domain-specific/updated-information benefit. The word "hallucinations" pulls the hallucination chunk into the top 3 and pushes the right chunk out. Retrievers do not understand negation ("besides", "except").
-- *"Give two examples of harm caused by AI hallucinations."* — correct examples, but occasionally adds a small detail not in the context.
-
-### How the system got here
-
-| Iteration | Change | Effect |
-|---|---|---|
-| Prompt v1 | "Answer only from context" | Refused correctly, but padded answers with outside knowledge |
-| Prompt v2 | No extra details, 1–3 sentences | Grounded, but answered *when* to a *who* question |
-| Prompt v3 | Only answer the exact question asked | Fixed who/when; strictness caused over-refusals |
-| Prompt v4 | Separate *understanding the question* (general knowledge allowed) from *facts in the answer* (context only) | Fixed over-refusal on "Which publication…" |
-| Prompt v5 | False-premise correction rule | Corrects 2018 → 2020, Wired → Ars Technica |
-| Retrieval | Added BM25 + RRF | Exact-term questions retrieve reliably |
-| Bug fix | RRF used chunk index as rank position | Chunks 5–6 were unreachable; fixing it fixed two questions |
-| Retry v1 | Loose rewrite, temperature 0.7 | **Regression:** turned 2 correct refusals into ungrounded answers |
-| Retry v2 | Strict rewrite, temperature 0 | No regressions, no gains |
-
-Lesson from the retry: retrying on *refusal* is risky, because for unanswerable questions the refusal is the correct output.
+- **Embedding model length:** `all-MiniLM-L6-v2` reads at most 256 tokens. Longer `Embed_text`s are truncated from the end, so the last items of long rules are not embedded. <!-- TODO: add the count of affected passages -->
+- **Synthetic questions:** ObliQA questions were generated by an LLM and filtered automatically. Some are awkward or easier than real user questions.
+- **Jurisdiction:** the corpus is ADGM (Abu Dhabi) regulation, not US banking law. The methods carry over; the specific rules don't.
+- **Duplicate PassageIDs in the source data:** a few rulebooks reuse the same PassageID for different list items (e.g. `11:1.` appears three times). These collapse to one `ChunkID` in the index.
+- **No answer-level evaluation yet** on the ObliQA corpus.
 
 ---
 
-## Design decisions
+## Project history
 
-- **No vector database.** With one document, a JSON index keeps every number inspectable. Chroma or pgvector become worthwhile at scale (see Future updates).
-- **Fixed 3 chunks to the LLM.** Keeps the prompt small and limits noise; candidate breadth is handled by retrieving 5 before reranking.
-- **Small reranker candidate set (5).** Reranking cost scales with candidates, not collection size.
-- **Exact refusal string.** `I don't know based on the provided documents.` makes refusals machine-detectable for evaluation and retry logic.
-- **temperature = 0.** Reproducibility for evaluation. Hosted APIs can still vary slightly between runs, so results should be checked over multiple runs.
+| Version | Corpus | Evaluation | Result |
+|---|---|---|---|
+| v1 | One document (an article on RAG), semantic chunking | 20 hand-written questions in 5 categories | 18 pass, 2 partial, 0 hallucinated facts, 0 failed refusals |
+| **v2** | ObliQA: ADGM financial-regulation rulebooks, passage-level index | 2,786 benchmark questions with labeled passages | RRF@5 MRR 0.637 · Recall 0.694 |
+
+v1 is preserved at tag `v1.0-baseline`, including its prompt iterations and retry experiments.
+
+**Why the corpus changed:** v1's hand-written test set could not show whether retrieval improvements were real. A labeled public benchmark gives thousands of questions that can't have been tuned to the system, plus published results to compare against. Earlier work on raw US regulation XML (eCFR Title 12) was set aside in favour of this labeled benchmark.
 
 ---
 
-## Future updates
-
-**Retrieval**
-- [ ] Paragraph-level or overlap chunking (current semantic chunking can leave one-sentence chunks that lose their subject, e.g. "The technique was first proposed in 2020…")
-- [ ] Contextual chunk headers (prepend document title before embedding)
-- [ ] Add the reranker's ranking into RRF so it can't single-handedly drop a good chunk
-- [ ] Try `BAAI/bge-small-en-v1.5` with its query prefix
-- [ ] Stemming for BM25 (`combine` vs `combining`)
-- [ ] Load `content_info.json` and BM25 index once instead of per query
-
-**Generation**
-- [ ] Retry answers the **original** question with the new context (currently answers the rewritten one)
-- [ ] Trigger retry on low retrieval confidence, not on refusal; keep it behind a flag
-- [ ] Return cited chunk IDs with each answer
+## Roadmap
 
 **Evaluation**
-- [ ] Single runner for all 20 questions with expected answers and auto-scoring
-- [ ] Log retrieved chunk IDs per question; report recall@5 (RRF stage) and recall@3 (after reranker)
-- [ ] RAGAS faithfulness and answer relevancy on a larger set (30–50+ questions)
-- [ ] Multi-run stability report (pass rate per question over 3 runs)
+- [ ] Run at k = 10 and report Recall@10 / MAP@10 next to the published results
+- [ ] Ablation: BM25 only vs embeddings only vs hybrid
+- [ ] Failure analysis: categorize a sample of the "right rulebook, wrong rule" misses
 
-**Scale and engineering**
-- [ ] Multiple documents with metadata filtering
-- [ ] Move the index to ChromaDB or pgvector
-- [ ] `requirements.txt`, `.env.example`, and pytest-based tests
-- [ ] Simple API (FastAPI) or UI (Streamlit) for asking questions
+**Retrieval**
+- [ ] Reranker: test a stronger or domain-suited cross-encoder, or feed reranker ranks into RRF so it cannot single-handedly drop a hit
+- [ ] Embedding model comparison: `BAAI/bge-small-en-v1.5`, `intfloat/e5-base-v2` (with their query/passage prefixes)
+- [ ] Split passages longer than the embedding limit on their `(a)`, `(b)` items, keeping one PassageID
+- [ ] Small-to-big context: send sibling rules to the LLM alongside each retrieved passage
+
+**Generation**
+- [ ] Port `src/model.py` to the `Retrieve` class and the labeled context blocks
+- [ ] Answer correctness, refusal accuracy and citation correctness on a hand-checked subset
+
+**Serving**
+- [ ] FastAPI `POST /ask` endpoint returning the answer with cited passage IDs
+- [ ] Optional cloud storage for processed data, deployed API
 
 ---
 
 ## Tech stack
 
-Python · sentence-transformers · rank-bm25 · scikit-learn · NumPy · OpenAI SDK (OpenAI-compatible endpoint) · Groq · python-dotenv
+Python · sentence-transformers · rank-bm25 · NumPy · OpenAI SDK (OpenAI-compatible endpoint) · Groq · python-dotenv
+
+## Acknowledgements
+
+ObliQA dataset: Gokhan et al., *RIRAG: Regulatory Information Retrieval and Answer Generation* (2024), released by [RegNLP](https://github.com/RegNLP/ObliQADataset) under Apache-2.0.

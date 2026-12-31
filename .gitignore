@@ -1,1 +1,31 @@
+# Secrets
 .env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and scratch output
+*.log
+file_logger.txt
+index_logger.txt
+*.tmp
+
+# Generated artifacts (rebuild with the pipeline; frozen copies live in results/)
+updated_datasets/
+index_records.jsonl
+embeddings.npz
+evaluation_scores.jsonl
+evaluation_summary.json
+
+# Raw benchmark data (download from github.com/RegNLP/ObliQADataset)
+original_datasets/

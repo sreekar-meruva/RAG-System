@@ -43,11 +43,13 @@ def retrieval_evaluation(testset: List[Dict[str,str]]):
             done = {json.loads(line)["QuestionID"] for line in file if line.strip()}
     retriever = Retrieve()
     check_coverage(testset, retriever)
+    rrf_reciprocal_rank = []
+    final_reciprocal_rank = []
     with open("evaluation_scores.jsonl",'a',encoding='utf-8') as file:
         for test in testset:
             if test["QuestionID"] in done:
                 continue
-            actual_ids = [f"{passage['DocumentID']}:{passage['PassageID'].rstrip('.')}" for passage in test["Passages"]]
+            actual_ids = [f"{passage['DocumentID']}:{passage['PassageID']}" for passage in test["Passages"]]
             response = retriever.get_relevant_context(test["Question"])
             evaluation = {
                 "QuestionID": test["QuestionID"],
@@ -62,9 +64,18 @@ def retrieval_evaluation(testset: List[Dict[str,str]]):
                                  "recall_score": recall_metric(response["final@k"], actual_ids),
                                  "reciprocal_rank": reciprocal_rank_metric(response["final@k"], actual_ids)}
             }
+            rrf_reciprocal_rank.append(reciprocal_rank_metric(response['rrf@k'], actual_ids))
+            final_reciprocal_rank.append(reciprocal_rank_metric(response['final@k'], actual_ids))
             file.write(json.dumps(evaluation, ensure_ascii=False)+"\n")
             file.flush()
-        
+
+    if rrf_reciprocal_rank and final_reciprocal_rank:
+        mean_reciprocal_rank = {
+            "rrf_mean_reciprocal_rank": sum(rrf_reciprocal_rank)/len(rrf_reciprocal_rank),
+            "final_mean_reciprocal_rank": sum(final_reciprocal_rank)/len(final_reciprocal_rank)
+        }
+        with open(r"test_cases/evaluation_summary.json",'w',encoding="utf-8") as file:
+            json.dump(mean_reciprocal_rank, file, indent=2)
 
 evaluation_set = retrieval_evaluation(testset)
     
