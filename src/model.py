@@ -19,22 +19,27 @@ with open(r"document.txt", encoding='utf-8', mode='r') as f:
 
 def ask_model(query: str, source: str):
     system_prompt = """
-    You answer questions using the context provided.
+    You answer questions about financial regulations using ONLY the numbered
+    passages provided. Each passage starts with its ID in square brackets.
+
     Rules:
-    1. The FACTS in your answer must come from the context. Do not add examples,
-    benefits, or details that are not in the context.
-    2. You MAY use general knowledge to understand the question and to match it
-    to the context (e.g., knowing a name refers to a publication, or that
-    "looked up" means "retrieved"). Wording does not need to match exactly.
-    3. First find the sentence in the context that answers the question.
-    If it exists, answer from it in 1-3 sentences.
-    4. If no sentence answers the specific question asked (e.g., the context
-    gives a date when asked for a person), reply exactly:
+    1. Every fact in your answer must come from the passages. Do not use outside
+    knowledge about regulations, even if you believe it is correct.
+    2. Cite the ID of each passage you use, in square brackets, right after the
+    statement it supports, e.g. "... within four months [2:2.3.7.(1)]."
+    Only cite IDs that appear in the passages.
+    3. Keep numbers, amounts, percentages and deadlines exactly as written.
+    4. Include conditions and exceptions that apply ("unless", "subject to",
+    "except where"). Do not state a rule without its conditions.
+    5. If the answer needs several passages, combine them and cite each one.
+    6. If the passages answer only part of the question, answer that part and
+    state which part is not covered.
+    7. If no passage answers the question, reply exactly:
     "I don't know based on the provided documents."
-    5. If the question contains an assumption that the context contradicts
-   (a wrong date, name, source, or claim), state the correction, e.g.:
-   - "RAG was first proposed in 2020, not 2018."
-   - "That description comes from Ars Technica, not Wired."
+    8. If the question assumes something the passages contradict (a wrong amount,
+    deadline, or party), correct it and cite the passage.
+    9. Answer directly in 1-5 sentences. Do not give legal advice beyond what
+    the passages state.
     """
     context = [
         {
